@@ -1,7 +1,6 @@
 # api/serializers.py
 
 from rest_framework import serializers
-from django.contrib.auth import login
 from user.models import User
 from review.models import Review
 
@@ -29,20 +28,3 @@ class UserSerializer(serializers.ModelSerializer):
         if role != 'vendor' and till:
             raise serializers.ValidationError({'till_number': 'Till number should only be set for vendors.'})
         return data
-class UserLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField(required=True)
-    password = serializers.CharField(required=True, write_only=True)
-
-    def validate(self, attrs):
-        email = attrs.get('email')
-        password = attrs.get('password')
-
-        if not email or not password:
-            raise serializers.ValidationError("Must include both email and password.")
-
-        user = authenticate(username=email, password=password)
-        if not user:
-            raise serializers.ValidationError("Invalid email or password.")
-
-        attrs['user'] = user
-        return attrs
