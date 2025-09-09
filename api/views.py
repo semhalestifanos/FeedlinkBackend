@@ -1,15 +1,32 @@
-from rest_framework import generics
-from user.models import User
-from rest_framework.decorators import api_view
-from review.models import Review
-from rest_framework.response import Response
-from django.contrib.auth import login
-from rest_framework.reverse import reverse
+from rest_framework.permissions import AllowAny
 
-from rest_framework import status
+from rest_framework_simplejwt.tokens import RefreshToken
+
+
+from rest_framework import generics, status
 from rest_framework.views import APIView
-from .serializers import UserSerializer, ReviewSerializer, UserSignupSerializer,UserLoginSerializer
+from rest_framework.response import Response
+from rest_framework.decorators import api_view
 
+
+from django.core.mail import send_mail
+from django.conf import settings
+import random
+
+from user.models import User
+from review.models import Review
+from .serializers import (
+    UserSerializer,
+    ReviewSerializer,
+    UserSignupSerializer,
+    UserLoginSerializer,
+    ForgotPasswordSerializer,
+    VerifyCodeSerializer,
+    ResetPasswordSerializer,
+)
+
+
+otp_storage = {}
 
 class UserListCreateAPIView(generics.ListCreateAPIView):
     queryset = User.objects.all()
@@ -20,28 +37,104 @@ class ReviewListCreateAPIView(generics.ListCreateAPIView):
     queryset = Review.objects.all()
     serializer_class = ReviewSerializer
 
+
 class UserSignupAPIView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = UserSignupSerializer
 
-class UserLoginAPIView(APIView):
-    permission_classes = []  
+
+
+class UserLoginAPIView(generics.GenericAPIView):
+    serializer_class = UserLoginSerializer
+    permission_classes = [AllowAny]
+
     def post(self, request):
-        serializer = UserLoginSerializer(data=request.data)
+        serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
             user = serializer.validated_data['user']
-            login(request, user)  # Create authenticated session
-            return Response({"message": "Login successful"}, status=status.HTTP_200_OK)
+
+            refresh = RefreshToken.for_user(user)
+
+            return Response({
+            
+                'access': str(refresh.access_token)
+            }, status=status.HTTP_200_OK)
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    
+
+# this one 
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+class ForgotPasswordView(APIView):
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email']
+
+        try:
+            User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({"detail": "User with this email does not exist."}, status=status.HTTP_400_BAD_REQUEST)
+
+        otp = str(random.randint(1000, 9999))
+        otp_storage[email] = otp  
+
+        send_mail(
+            'Your OTP for password reset',
+            f'Your OTP is {otp}',
+            settings.DEFAULT_FROM_EMAIL,
+            [email],
+            fail_silently=False,
+        )
+
+        return Response({"detail": "OTP sent to your email."})
+
+class VerifyCodeView(APIView):
+    def post(self, request):
+        serializer = VerifyCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email']
+        otp = serializer.validated_data['otp']
+
+        if otp_storage.get(email) != otp:
+            return Response({"detail": "Invalid OTP."}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({"detail": "OTP verified."})
+class ResetPasswordView(APIView):
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email']
+        password = serializer.validated_data['password']
+
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({"detail": "User with this email does not exist."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(password)
+        user.save()
+        otp_storage.pop(email, None) 
+        return Response({"detail": "Password reset successful."})
 @api_view(['GET'])
 def api_root(request, format=None):
     return Response({
         'users': reverse('user-list-create', request=request, format=format),
         'reviews': reverse('review-list-create', request=request, format=format),
         'signup': reverse('user-signup', request=request, format=format),
-         'login': reverse('user-login', request=request, format=format),
+        'login': reverse('user-login', request=request, format=format),
     })

@@ -2,10 +2,60 @@ from rest_framework import serializers
 from user.models import User
 from review.models import Review
 from rest_framework.validators import UniqueValidator
-
-
 from django.contrib.auth import get_user_model 
 from django.contrib.auth import authenticate
+
+
+
+
+
+
+
+
+class UserLoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        email = attrs.get('email')
+        password = attrs.get('password')
+        if not email or not password:
+            raise serializers.ValidationError("Email and password are required.")
+        
+        User = get_user_model()  
+        user = authenticate(username=email, password=password)
+        if user is None:
+             raise serializers.ValidationError("Invalid email or password.")
+                
+             user = user_obj
+        
+        attrs['user'] = user
+        return attrs
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -23,36 +73,13 @@ class UserSerializer(serializers.ModelSerializer):
         role = data.get('role_choice')
         till = data.get('till_number')
 
-        if role == 'vendor' and not till:
-            raise serializers.ValidationError({'till_number': 'Till number is required for vendors.'})
-        if role != 'vendor' and till:
-            raise serializers.ValidationError({'till_number': 'Till number should only be set for vendors.'})
+        if role == 'producer' and not till:
+            raise serializers.ValidationError({'till_number': 'Till number is required for producers.'})
+        if role != 'producer' and till:
+            raise serializers.ValidationError({'till_number': 'Till number should only be set for  producers.'})
         return data
     
 
-class UserLoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
-
-    def validate(self, attrs):
-        email = attrs.get('email')
-        password = attrs.get('password')
-        if not email or not password:
-            raise serializers.ValidationError("Email and password are required.")
-        
-        User = get_user_model()  # This requires the import above
-        user = authenticate(username=email, password=password)
-        if user is None:
-            try:
-                user_obj = User.objects.get(email=email)
-            except User.DoesNotExist:
-                raise serializers.ValidationError("Invalid email or password.")
-            if not user_obj.check_password(password):
-                raise serializers.ValidationError("Invalid email or password.")
-            user = user_obj
-        
-        attrs['user'] = user
-        return attrs
 
 
     
@@ -74,3 +101,23 @@ class UserSignupSerializer(serializers.ModelSerializer):
             profile_picture=validated_data.get('profile_picture', '')
         )
         return user
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+ 
+
+class VerifyCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(max_length=4)
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if attrs['password'] != attrs['confirm_password']:
+            raise serializers.ValidationError("Passwords do not match.")
+        return attrs
