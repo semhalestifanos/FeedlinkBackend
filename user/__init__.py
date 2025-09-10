@@ -1,0 +1,1 @@
+default_app_config = 'user.apps.YourUserAppConfig'  # Replace with your app config class

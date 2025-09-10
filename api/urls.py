@@ -1,23 +1,26 @@
 
-from django.urls import path
+from django.urls import path,include
+from rest_framework.routers import DefaultRouter
 from .views import (
     api_root,
-    UserListCreateAPIView,
-    ReviewListCreateAPIView,
+    UserViewSet,
     UserSignupAPIView,
     UserLoginAPIView,
     ForgotPasswordView,
     VerifyCodeView,
     ResetPasswordView,
+   
 )
+
+router = DefaultRouter()
+router.register(r'users', UserViewSet, basename='user')
 
 urlpatterns = [
     path('', api_root, name='api-root'),
-    path('users/', UserListCreateAPIView.as_view(), name='user-list-create'),
-    path('reviews/', ReviewListCreateAPIView.as_view(), name='review-list-create'),
-    path('signup/', UserSignupAPIView.as_view(), name='user-signup'),
-    path('login/', UserLoginAPIView.as_view(), name='user-login'),
+    path('signup/', UserSignupAPIView.as_view(), name='signup'),
+    path('login/', UserLoginAPIView.as_view(), name='login'),
     path('forgotpassword/', ForgotPasswordView.as_view(), name='forgot-password'),
-    path('verifycode/', VerifyCodeView.as_view(), name='verify-code'),
-    path('resetpassword/', ResetPasswordView.as_view(), name='reset-password'),
+    path('verification/', VerifyCodeView.as_view(), name='verify-code'),
+    path('reset/', ResetPasswordView.as_view(), name='reset-password'),
+    path('', include(router.urls)),
 ]

@@ -1,15 +1,9 @@
 from rest_framework import serializers
 from user.models import User
-from review.models import Review
-from rest_framework.validators import UniqueValidator
-from django.contrib.auth import get_user_model 
-from django.contrib.auth import authenticate
 
-
-
-
-
-
+from django.contrib.auth import get_user_model, authenticate
+from location.models import UserLocation
+from location.utils import geocode_address
 
 
 class UserLoginSerializer(serializers.Serializer):
@@ -21,14 +15,12 @@ class UserLoginSerializer(serializers.Serializer):
         password = attrs.get('password')
         if not email or not password:
             raise serializers.ValidationError("Email and password are required.")
-        
-        User = get_user_model()  
+
+        User = get_user_model()
         user = authenticate(username=email, password=password)
         if user is None:
-             raise serializers.ValidationError("Invalid email or password.")
-                
-             user = user_obj
-        
+            raise serializers.ValidationError("Invalid email or password.")
+
         attrs['user'] = user
         return attrs
 
@@ -36,76 +28,176 @@ class UserLoginSerializer(serializers.Serializer):
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-class ReviewSerializer(serializers.ModelSerializer):
-    
-    class Meta:
-        model = Review
-        fields = ['review_id', 'buyer', 'producer', 'ratings']
-
-
 class UserSerializer(serializers.ModelSerializer):
+    latitude = serializers.SerializerMethodField()
+    longitude = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ['id', 'first_name', 'last_name','email', 'role_choice', 'profile_picture','till_number']
-    def validate(self, data):
-        role = data.get('role_choice')
-        till = data.get('till_number')
+        fields = [
+            'id', 'first_name', 'last_name', 'email',
+            'role', 'profile_picture', 'address',
+            'till_number', 'latitude', 'longitude'
+        ]
 
-        if role == 'producer' and not till:
-            raise serializers.ValidationError({'till_number': 'Till number is required for producers.'})
-        if role != 'producer' and till:
-            raise serializers.ValidationError({'till_number': 'Till number should only be set for  producers.'})
-        return data
-    
+    def get_latitude(self, obj):
+        if hasattr(obj, "location") and obj.location:
+            return obj.location.latitude
+        return None
 
-
-
-    
-
-class UserSignupSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ['id',  'first_name', 'last_name', 'email', 'password', 'role_choice', 'till_number', 'profile_picture']
-        extra_kwargs = {'password': {'write_only': True}}
+    def get_longitude(self, obj):
+        if hasattr(obj, "location") and obj.location:
+            return obj.location.longitude
+        return None
 
     def create(self, validated_data):
+        address = validated_data.get('address')
+        till_number = validated_data.get('till_number')
+        role = validated_data.get('role')
+
+        if role != 'producer':
+            if address:
+                raise serializers.ValidationError(
+                    {"address": "Only producers can provide an address."}
+                )
+            if till_number:
+                raise serializers.ValidationError(
+                    {"till_number": "Only producers can provide a till number."}
+                )
+
+        user = User.objects.create(**validated_data)
+
+        if role == 'producer' and address:
+            lat, lon = geocode_address(address)
+            UserLocation.objects.create(
+                user=user,
+                address=address,
+                latitude=lat,
+                longitude=lon
+            )
+        return user
+
+    def update(self, instance, validated_data):
+        address = validated_data.get('address', instance.address)
+        till_number = validated_data.get('till_number', instance.till_number)
+        role = validated_data.get('role', instance.role)
+
+        if role != 'producer':
+            if 'address' in validated_data and validated_data['address']:
+                raise serializers.ValidationError(
+                    {"address": "Only producers can update an address."}
+                )
+            if 'till_number' in validated_data and validated_data['till_number']:
+                raise serializers.ValidationError(
+                    {"till_number": "Only producers can update a till number."}
+                )
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+
+        if role == 'producer' and address:
+            lat, lon = geocode_address(address)
+            location_qs = UserLocation.objects.filter(user=instance)
+            if location_qs.exists():
+                location = location_qs.first()
+                location.address = address
+                location.latitude = lat
+                location.longitude = lon
+                location.save()
+            else:
+                UserLocation.objects.create(
+                    user=instance,
+                    address=address,
+                    latitude=lat,
+                    longitude=lon
+                )
+        return instance
+
+class UserSignupSerializer(serializers.ModelSerializer):
+    latitude = serializers.SerializerMethodField()
+    longitude = serializers.SerializerMethodField()
+    class Meta:
+        model = User
+        fields = [
+            "id", "first_name", "last_name", "email",
+            "password", "role", "till_number",
+            "profile_picture", "address",
+            "latitude", "longitude"
+        ]
+        extra_kwargs = {
+            "password": {"write_only": True}  
+        }
+  
+    def get_latitude(self, obj):
+        if obj.location:
+            return obj.location.latitude
+        return None
+    def get_longitude(self, obj):
+        if obj.location:
+            return obj.location.longitude
+        return None
+
+    def create(self, validated_data):
+        role = validated_data.get("role")
+        address = validated_data.get("address")
+        till_number = validated_data.get("till_number")
+    
+        if role != "producer":
+            if address:
+                raise serializers.ValidationError(
+                    {"address": "Only producers can provide an address."}
+                )
+            if till_number:
+                raise serializers.ValidationError(
+                    {"till_number": "Only producers can provide a till number."}
+                )
+     
         user = User.objects.create_user(
-             first_name=validated_data.get('first_name', ''),
-            last_name=validated_data.get('last_name', ''),
-             email=validated_data['email'],
-            password=validated_data['password'],
-            role_choice=validated_data.get('role_choice', ''),
-            till_number=validated_data.get('till_number', ''),
-            profile_picture=validated_data.get('profile_picture', '')
+            first_name=validated_data.get("first_name", ""),
+            last_name=validated_data.get("last_name", ""),
+            email=validated_data["email"],
+            password=validated_data["password"],
+            role=role,
+            till_number=till_number if role == "producer" else None,
+            profile_picture=validated_data.get("profile_picture", ""),
+            address=address if role == "producer" else None,
         )
+      
+        if role == "producer" and address:
+            latitude, longitude = geocode_address(address)
+            UserLocation.objects.create(
+                user=user,
+                address=address,
+                latitude=latitude,
+                longitude=longitude,
+            )
         return user
 
 
+class UserLocationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserLocation
+        fields = "__all__"
+
+    def create(self, validated_data):
+        address = validated_data.get("address", "")
+        if address:
+            lat, lon = geocode_address(address)
+            validated_data["latitude"] = lat
+            validated_data["longitude"] = lon
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        address = validated_data.get("address", instance.address)
+        if address and address != instance.address:
+            lat, lon = geocode_address(address)
+            validated_data["latitude"] = lat
+            validated_data["longitude"] = lon
+        return super().update(instance, validated_data)
 class ForgotPasswordSerializer(serializers.Serializer):
     email = serializers.EmailField()
- 
+
 
 class VerifyCodeSerializer(serializers.Serializer):
     email = serializers.EmailField()

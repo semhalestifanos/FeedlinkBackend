@@ -29,18 +29,25 @@ class CustomUserManager(BaseUserManager):
 
 class User(AbstractUser):
     username = None  
+
+    first_name = models.CharField(max_length=150, blank=False, null=False)
+    last_name = models.CharField(max_length=150, blank=False, null=False)
     email = models.EmailField(unique=True)
 
-    ROLE_CHOICES = [
+    ROLE = [
         ('recycler', 'Recycler'),
         ('buyer', 'Buyer'),
         ('producer', 'Producer'),
     ]
-
-    role_choice = models.CharField(max_length=10, choices=ROLE_CHOICES)
+    role = models.CharField(max_length=10, choices=ROLE)
+    address = models.CharField(max_length=300, blank=True, null=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    profile_picture = models.URLField(
+      
+                                       blank=True, null=True)
     till_number = models.CharField(max_length=20, blank=True, null=True)
-    profile_picture = models.ImageField(upload_to='profile_pictures/', blank=True, null=True)
-
+   
     USERNAME_FIELD = 'email' 
     REQUIRED_FIELDS = []  
 

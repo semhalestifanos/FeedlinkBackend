@@ -1,23 +1,21 @@
 from rest_framework.permissions import AllowAny
-
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.reverse import reverse
+from rest_framework import viewsets
 from rest_framework_simplejwt.tokens import RefreshToken
-
-
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
-
-
 from django.core.mail import send_mail
 from django.conf import settings
-import random
+from django.contrib.auth import authenticate, login
 
+import random
+from location.models import UserLocation
 from user.models import User
-from review.models import Review
 from .serializers import (
     UserSerializer,
-    ReviewSerializer,
     UserSignupSerializer,
     UserLoginSerializer,
     ForgotPasswordSerializer,
@@ -28,44 +26,57 @@ from .serializers import (
 
 otp_storage = {}
 
-class UserListCreateAPIView(generics.ListCreateAPIView):
+class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
-
-
-class ReviewListCreateAPIView(generics.ListCreateAPIView):
-    queryset = Review.objects.all()
-    serializer_class = ReviewSerializer
-
+    # permission_classes = [IsAuthenticated]
 
 class UserSignupAPIView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = UserSignupSerializer
 
+class UserLocationViewSet(viewsets.ModelViewSet):
+    queryset = UserLocation.objects.all()
 
+from rest_framework.authtoken.models import Token
 
-class UserLoginAPIView(generics.GenericAPIView):
-    serializer_class = UserLoginSerializer
+class UserLoginAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = self.get_serializer(data=request.data)
-        if serializer.is_valid():
-            user = serializer.validated_data['user']
+      
+        email = request.data.get("email")
+        password = request.data.get("password")
 
-            refresh = RefreshToken.for_user(user)
+     
+        user = authenticate(request, username=email, password=password)
+        if not user:
+            return Response({"error": "Invalid email or password"}, status=status.HTTP_401_UNAUTHORIZED)
+        token, _ = Token.objects.get_or_create(user=user)
 
-            return Response({
-            
-                'access': str(refresh.access_token)
-            }, status=status.HTTP_200_OK)
+        # Log the user in (optional, if using session authentication)
+        # login(request, user)
 
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        # Return token and basic user info in response
+        return Response({
+            "token": token.key,
+            "user_id": str(user.id),
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "email": user.email,
+        })
 
-# this one 
 
 
 
+@api_view(['GET'])
+def api_root(request, format=None):
+    return Response({
+        'users': reverse('user-list-create', request=request, format=format),
+        'reviews': reverse('review-list-create', request=request, format=format),
+        'signup': reverse('user-signup', request=request, format=format),
+        'login': reverse('user-login', request=request, format=format),
+    })
 
 
 

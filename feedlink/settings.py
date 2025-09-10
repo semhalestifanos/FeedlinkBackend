@@ -41,7 +41,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'user',
     'api',
-    'review',
+    'location',
     'rest_framework_simplejwt',
     'rest_framework.authtoken',
 ]
@@ -133,12 +133,17 @@ AUTH_USER_MODEL = 'user.User'
 'rest_framework.authtoken',
 
 
+
+
+
+
+
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_USE_TLS = True
 EMAIL_PORT = 587
-EMAIL_HOST_USER = 'aberasemhal@gmail.com'
-EMAIL_HOST_PASSWORD = 'onty zjqn aojf grmf'
+EMAIL_HOST_USER = 'feedlinkteam@gmail.com'
+EMAIL_HOST_PASSWORD = 'orhk fvax tcix hcgk'
 DEFAULT_FROM_EMAIL = 'EMAIL_HOST_USER'
 
 REST_FRAMEWORK = {
@@ -146,6 +151,17 @@ REST_FRAMEWORK = {
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
 }
+
+
+
+
+
+
+
+
+
+
+
 from datetime import timedelta
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=365*100)
@@ -156,3 +172,9 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
    
 ]
+from pathlib import Path
+import environ
+BASE_DIR = Path(__file__).resolve().parent.parent
+env = environ.Env()
+environ.Env.read_env(BASE_DIR / ".env")
+LOCATIONIQ_ACCESS_TOKEN = env("LOCATIONIQ_ACCESS_TOKEN", default="dummy-token")
